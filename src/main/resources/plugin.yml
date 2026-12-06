@@ -1,0 +1,21 @@
+name: NexusControl
+version: '${version}'
+main: dev.zennbu.nexuscontrol.NexusControl
+api-version: '1.21.11'
+author: Zennbu
+description: Premium all-in-one server management suite.
+commands:
+  nexuscontrol:
+    description: Open the NexusControl management dashboard.
+    aliases: [nexus, nc]
+    permission: nexuscontrol.admin
+permissions:
+  nexuscontrol.admin:
+    description: Access the NexusControl management dashboard.
+    default: op
+  nexuscontrol.console:
+    description: Access console viewing and command controls.
+    default: op
+  nexuscontrol.files:
+    description: Access the server file manager.
+    default: op
