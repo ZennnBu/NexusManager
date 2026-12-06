@@ -1,12 +1,13 @@
 package dev.zennbu.nexuscontrol.listener;
 
 import dev.zennbu.nexuscontrol.NexusControl;
-import dev.zennbu.nexuscontrol.data.ActivityLog;
 import dev.zennbu.nexuscontrol.data.SessionStore;
 import dev.zennbu.nexuscontrol.gui.MenuFactory;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
+import org.bukkit.WeatherType;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -18,134 +19,195 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 public final class MenuListener implements Listener {
     private final NexusControl plugin;
+    private final Map<UUID, UUID> selectedPlayers = new HashMap<>();
+
     public MenuListener(NexusControl plugin) { this.plugin = plugin; }
 
     @EventHandler public void onDrag(InventoryDragEvent e) {
-        String title = ChatColor.stripColor(e.getView().getTitle());
-        if (title.startsWith("NexusControl") || title.endsWith(" Manager") || title.equals("Player Sessions") || title.equals("World Overview")) e.setCancelled(true);
+        if (isOurMenu(ChatColor.stripColor(e.getView().getTitle()))) e.setCancelled(true);
     }
 
     @EventHandler public void onClick(InventoryClickEvent e) {
-        if (!(e.getWhoClicked() instanceof Player p)) return;
+        if (!(e.getWhoClicked() instanceof Player actor)) return;
         String title = ChatColor.stripColor(e.getView().getTitle());
         if (!isOurMenu(title)) return;
         e.setCancelled(true);
         if (e.getClickedInventory() == null || e.getClickedInventory() != e.getView().getTopInventory()) return;
         int slot = e.getRawSlot();
+
         if (title.equals("NexusControl")) {
             switch (slot) {
-                case 10 -> openWorlds(p);
-                case 12 -> openServer(p);
-                case 14 -> openPlayers(p);
-                case 16 -> openEconomy(p);
-                case 28 -> openUtilities(p);
-                case 30 -> openConsole(p);
-                case 32 -> openFiles(p);
-                case 34 -> openAudit(p);
-                case 40 -> openPerformance(p);
+                case 10 -> openWorlds(actor);
+                case 12 -> openServer(actor);
+                case 14 -> openPlayers(actor);
+                case 16 -> openEconomy(actor);
+                case 28 -> openUtilities(actor);
+                case 30 -> openConsole(actor);
+                case 32 -> openFiles(actor);
+                case 34 -> openAudit(actor);
+                case 40 -> openPerformance(actor);
                 default -> {}
             }
             return;
         }
-        if (slot == 49) { p.openInventory(plugin.createDashboard()); return; }
-        if (title.equals("Server Manager") && slot == 13) {
-            if (p.hasPermission("nexuscontrol.admin")) {
-                Bukkit.broadcastMessage(ChatColor.LIGHT_PURPLE + "[NexusControl] " + ChatColor.YELLOW + "Server maintenance notice: staff are reviewing server status.");
-                plugin.getActivityLog().add(p.getName(), "MAINTENANCE_NOTICE", "Broadcast maintenance notice");
-                p.sendMessage(ChatColor.GREEN + "Maintenance notice broadcast.");
+        if (slot == 49) { actor.openInventory(plugin.createDashboard()); return; }
+
+        if (title.equals("Server Manager")) {
+            if (slot == 11) {
+                boolean next = !Bukkit.hasWhitelist();
+                Bukkit.setWhitelist(next);
+                record(actor, "WHITELIST", next ? "Enabled" : "Disabled");
+                actor.sendMessage(ChatColor.GREEN + "Whitelist " + (next ? "enabled." : "disabled."));
+                openServer(actor);
+            } else if (slot == 13) {
+                Bukkit.broadcastMessage(ChatColor.LIGHT_PURPLE + "[Server] " + ChatColor.YELLOW + "A server maintenance notice has been issued by staff.");
+                record(actor, "MAINTENANCE_NOTICE", "Broadcast to online players");
+                actor.sendMessage(ChatColor.GREEN + "Notice broadcast.");
             }
-        } else if (title.equals("Player Manager") && slot == 10) {
-            openSessions(p);
-        } else if (title.equals("World Manager") && slot >= 10 && slot <= 16) {
-            int index = slot - 10;
-            if (index < Bukkit.getWorlds().size()) {
-                World w = Bukkit.getWorlds().get(index);
-                w.setTime((w.getTime() + 6000) % 24000);
-                plugin.getActivityLog().add(p.getName(), "WORLD_TIME", "Changed time in " + w.getName());
-                p.sendMessage(ChatColor.GREEN + "Advanced time in " + w.getName());
-            }
-        } else if (title.equals("Utility Manager") && slot == 13) {
-            p.sendMessage(ChatColor.YELLOW + "Use /time set day or /weather clear in-game. Utility shortcuts are being expanded.");
-        } else if (title.equals("Console Viewer") && slot == 13) {
-            p.sendMessage(ChatColor.YELLOW + "Console output viewing is not exposed by the Bukkit API. Use your hosting panel for full server logs.");
-        } else if (title.equals("File Manager") && slot == 13) {
-            p.sendMessage(ChatColor.YELLOW + "Safe file editing is not enabled in this initial build. Use the hosting panel until path-safe editor is completed.");
-        } else if (title.equals("Performance Monitor") && slot == 13) {
-            p.sendMessage(ChatColor.AQUA + "Online: " + Bukkit.getOnlinePlayers().size() + " | Worlds: " + Bukkit.getWorlds().size()
-                    + " | Heap: " + (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576 + " MB / "
-                    + Runtime.getRuntime().maxMemory() / 1048576 + " MB");
+            return;
         }
+        if (title.equals("World Manager")) {
+            World world = worldAtSlot(slot);
+            if (world != null) {
+                if (slot % 3 == 1) {
+                    world.setTime((world.getTime() + 6000) % 24000);
+                    record(actor, "WORLD_TIME", world.getName() + " advanced by 6 hours");
+                } else if (slot % 3 == 2) {
+                    world.setStorm(!world.hasStorm());
+                    record(actor, "WORLD_WEATHER", world.getName() + " storm=" + world.hasStorm());
+                } else {
+                    world.setThundering(!world.isThundering());
+                    record(actor, "WORLD_THUNDER", world.getName() + " thunder=" + world.isThundering());
+                }
+                openWorlds(actor);
+            }
+            return;
+        }
+        if (title.equals("Player Manager")) {
+            if (slot >= 10 && slot < 45) {
+                int index = slot - 10;
+                if (index < Bukkit.getOnlinePlayers().size()) {
+                    Player target = Bukkit.getOnlinePlayers().stream().skip(index).findFirst().orElse(null);
+                    if (target != null) openPlayerActions(actor, target);
+                }
+            }
+            return;
+        }
+        if (title.startsWith("Player: ")) {
+            UUID targetId = selectedPlayers.get(actor.getUniqueId());
+            Player target = targetId == null ? null : Bukkit.getPlayer(targetId);
+            if (target == null) { actor.sendMessage(ChatColor.RED + "That player is no longer online."); openPlayers(actor); return; }
+            switch (slot) {
+                case 11 -> { target.setHealth(target.getMaxHealth()); target.setFoodLevel(20); target.setSaturation(20f); record(actor, "PLAYER_RESTORE", target.getName()); actor.sendMessage(ChatColor.GREEN + "Restored " + target.getName() + "."); }
+                case 13 -> { target.teleport(actor.getLocation()); record(actor, "PLAYER_TELEPORT", target.getName()); actor.sendMessage(ChatColor.GREEN + "Teleported " + target.getName() + " to you."); }
+                case 15 -> { target.kickPlayer(ChatColor.RED + "Removed by server staff."); record(actor, "PLAYER_KICK", target.getName()); actor.sendMessage(ChatColor.GREEN + "Kicked " + target.getName() + "."); openPlayers(actor); }
+                case 29 -> { target.setGameMode(target.getGameMode() == GameMode.SURVIVAL ? GameMode.CREATIVE : GameMode.SURVIVAL); record(actor, "PLAYER_GAMEMODE", target.getName() + " -> " + target.getGameMode()); openPlayerActions(actor, target); }
+                default -> {}
+            }
+            return;
+        }
+        if (title.equals("Utility Manager")) {
+            switch (slot) {
+                case 11 -> Bukkit.getWorlds().forEach(w -> { w.setStorm(false); w.setThundering(false); });
+                case 13 -> Bukkit.getWorlds().forEach(w -> w.setTime(1000));
+                case 15 -> Bukkit.getWorlds().forEach(w -> w.setTime(13000));
+                default -> { return; }
+            }
+            record(actor, "UTILITY_ACTION", switch (slot) { case 11 -> "Clear weather"; case 13 -> "Set day"; default -> "Set night"; });
+            actor.sendMessage(ChatColor.GREEN + "Utility action applied to all worlds.");
+            return;
+        }
+        if (title.equals("Performance Monitor") && slot == 13) openPerformance(actor);
+        if (title.equals("Security & Audit") && slot == 46) openActivity(actor);
     }
 
     private boolean isOurMenu(String t) {
         return t.equals("NexusControl") || t.equals("World Manager") || t.equals("Server Manager") || t.equals("Player Manager")
                 || t.equals("Economy Manager") || t.equals("Utility Manager") || t.equals("Console Viewer")
                 || t.equals("File Manager") || t.equals("Security & Audit") || t.equals("Performance Monitor")
-                || t.equals("Player Sessions");
+                || t.equals("Player Sessions") || t.equals("Current Activity") || t.startsWith("Player: ");
     }
+
+    private World worldAtSlot(int slot) {
+        if (slot < 10 || slot > 33) return null;
+        int index = (slot - 10) / 3;
+        return index < Bukkit.getWorlds().size() ? Bukkit.getWorlds().get(index) : null;
+    }
+
     private void openWorlds(Player p) {
         Inventory inv = MenuFactory.menu("World Manager");
-        int slot = 10;
+        int index = 0;
         for (World w : Bukkit.getWorlds()) {
-            if (slot > 16) break;
-            MenuFactory.item(inv, slot++, Material.GRASS_BLOCK, w.getName(), "Environment: " + w.getEnvironment(), "Click to advance time by 6 hours");
+            int base = 10 + index++ * 3;
+            if (base + 2 > 33) break;
+            MenuFactory.item(inv, base, Material.LIGHTNING_ROD, w.getName(), "Click: toggle thunder", "Current: " + w.isThundering());
+            MenuFactory.item(inv, base + 1, Material.CLOCK, "Advance time", "Click: +6 hours", "Time: " + w.getTime());
+            MenuFactory.item(inv, base + 2, Material.WATER_BUCKET, "Toggle storm", "Click: toggle rain", "Raining: " + w.hasStorm());
         }
-        MenuFactory.item(inv, 49, Material.ARROW, "Back");
-        p.openInventory(inv);
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openServer(Player p) {
         Inventory inv = MenuFactory.menu("Server Manager");
-        MenuFactory.item(inv, 13, Material.BELL, "Broadcast maintenance notice", "Sends a public notice; does not restart server");
-        MenuFactory.item(inv, 22, Material.CLOCK, "Server uptime", "Since this plugin was enabled: " + plugin.uptime());
+        MenuFactory.item(inv, 11, Bukkit.hasWhitelist() ? Material.LIME_DYE : Material.GRAY_DYE, "Toggle whitelist", "Current: " + (Bukkit.hasWhitelist() ? "Enabled" : "Disabled"));
+        MenuFactory.item(inv, 13, Material.BELL, "Broadcast maintenance notice", "Sends a public notice only");
+        MenuFactory.item(inv, 22, Material.CLOCK, "Server uptime", "Since plugin enabled: " + plugin.uptime());
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openPlayers(Player p) {
         Inventory inv = MenuFactory.menu("Player Manager");
-        MenuFactory.item(inv, 10, Material.BOOK, "Join / Leave History", "Permanent history stored in SQLite");
-        int slot = 19;
+        int slot = 10;
         for (Player online : Bukkit.getOnlinePlayers()) {
-            if (slot >= 44) break;
-            MenuFactory.item(inv, slot++, Material.PLAYER_HEAD, online.getName(), "World: " + online.getWorld().getName(), "Ping: " + online.getPing() + " ms");
+            if (slot >= 45) break;
+            MenuFactory.item(inv, slot++, Material.PLAYER_HEAD, online.getName(), "World: " + online.getWorld().getName(), "Ping: " + online.getPing() + " ms", "Click to manage");
         }
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+    }
+    private void openPlayerActions(Player actor, Player target) {
+        selectedPlayers.put(actor.getUniqueId(), target.getUniqueId());
+        Inventory inv = MenuFactory.menu("Player: " + target.getName());
+        MenuFactory.item(inv, 11, Material.GOLDEN_APPLE, "Restore health and hunger", "Restore health, food and saturation");
+        MenuFactory.item(inv, 13, Material.ENDER_PEARL, "Teleport to you", "Moves target to your location");
+        MenuFactory.item(inv, 15, Material.BARRIER, "Kick player", "Removes player from server");
+        MenuFactory.item(inv, 29, Material.GRASS_BLOCK, "Toggle game mode", "Current: " + target.getGameMode());
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); actor.openInventory(inv);
     }
     private void openSessions(Player p) {
         Inventory inv = MenuFactory.menu("Player Sessions");
         int slot = 0;
         try {
             for (SessionStore.SessionEvent event : plugin.getSessionStore().queryRecent(45)) {
-                String formatted = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss")
-                        .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(event.timestamp()));
-                MenuFactory.item(inv, slot++, event.event().equals("JOIN") ? Material.LIME_DYE : Material.GRAY_DYE,
-                        event.playerName() + " - " + event.event(), formatted);
+                String formatted = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(event.timestamp()));
+                MenuFactory.item(inv, slot++, event.event().equals("JOIN") ? Material.LIME_DYE : Material.GRAY_DYE, event.playerName() + " - " + event.event(), formatted);
             }
-        } catch (SQLException ex) {
-            p.sendMessage(ChatColor.RED + "Could not read session history: " + ex.getMessage());
-        }
-        MenuFactory.item(inv, 49, Material.ARROW, "Back");
-        p.openInventory(inv);
+        } catch (SQLException ex) { p.sendMessage(ChatColor.RED + "Could not read session history."); }
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openEconomy(Player p) {
         Inventory inv = MenuFactory.menu("Economy Manager");
-        MenuFactory.item(inv, 22, Material.GOLD_INGOT, "Vault integration", Bukkit.getPluginManager().getPlugin("Vault") == null ? "Vault not installed" : "Vault detected; economy actions require provider integration");
+        MenuFactory.item(inv, 22, Material.GOLD_INGOT, "Vault integration", Bukkit.getPluginManager().getPlugin("Vault") == null ? "Vault not installed" : "Vault detected; provider actions not configured");
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openUtilities(Player p) {
         Inventory inv = MenuFactory.menu("Utility Manager");
-        MenuFactory.item(inv, 13, Material.COMPASS, "Utility shortcuts", "Use native server commands for now");
+        MenuFactory.item(inv, 11, Material.WATER_BUCKET, "Clear weather", "Clears rain and thunder in all worlds");
+        MenuFactory.item(inv, 13, Material.SUNFLOWER, "Set day", "Sets all worlds to morning");
+        MenuFactory.item(inv, 15, Material.CLOCK, "Set night", "Sets all worlds to night");
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openConsole(Player p) {
         Inventory inv = MenuFactory.menu("Console Viewer");
-        MenuFactory.item(inv, 13, Material.COMMAND_BLOCK, "Console access", "Bukkit does not provide a safe API to read the host console log", "Use the hosting panel for complete console logs");
+        MenuFactory.item(inv, 13, Material.COMMAND_BLOCK, "Host console logs unavailable", "Paper API does not expose host console output", "Use the hosting panel for complete logs");
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openFiles(Player p) {
         Inventory inv = MenuFactory.menu("File Manager");
-        MenuFactory.item(inv, 13, Material.BARRIER, "File editor disabled", "Will be enabled only with strict path and secret protection");
+        MenuFactory.item(inv, 13, Material.BARRIER, "File editor unavailable", "A safe editor needs a host-specific file policy", "No unrestricted filesystem access is exposed");
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openAudit(Player p) {
@@ -153,19 +215,22 @@ public final class MenuListener implements Listener {
         int slot = 0;
         try {
             for (var entry : plugin.getAuditStore().recent(45)) {
-                String time = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss")
-                        .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(entry.timestamp()));
-                MenuFactory.item(inv, slot++, Material.WRITABLE_BOOK,
-                        entry.action() + " - " + entry.actor(), time, entry.detail());
+                String time = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(entry.timestamp()));
+                MenuFactory.item(inv, slot++, Material.WRITABLE_BOOK, entry.action() + " - " + entry.actor(), time, entry.detail());
             }
-        } catch (SQLException ex) {
-            p.sendMessage(ChatColor.RED + "Could not read audit history: " + ex.getMessage());
+        } catch (SQLException ex) { p.sendMessage(ChatColor.RED + "Could not read audit history."); }
+        MenuFactory.item(inv, 46, Material.PAPER, "Current-session activity", "Entries: " + plugin.getActivityLog().snapshot().length, "Clears on restart");
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+    }
+    private void openActivity(Player p) {
+        Inventory inv = MenuFactory.menu("Current Activity");
+        var entries = plugin.getActivityLog().snapshot();
+        int slot = 0;
+        for (int i = 0; i < entries.length && slot < 45; i++) {
+            var entry = entries[i];
+            MenuFactory.item(inv, slot++, Material.PAPER, entry.action() + " - " + entry.actor(), entry.detail(), entry.timestamp().toString());
         }
-        MenuFactory.item(inv, 46, Material.PAPER, "Current-session activity",
-                "Entries: " + plugin.getActivityLog().snapshot().length,
-                "Player activity clears on restart");
-        MenuFactory.item(inv, 49, Material.ARROW, "Back");
-        p.openInventory(inv);
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openPerformance(Player p) {
         Inventory inv = MenuFactory.menu("Performance Monitor");
@@ -175,5 +240,10 @@ public final class MenuListener implements Listener {
         MenuFactory.item(inv, 15, Material.PLAYER_HEAD, "Online players", String.valueOf(Bukkit.getOnlinePlayers().size()));
         MenuFactory.item(inv, 22, Material.GRASS_BLOCK, "Loaded worlds", String.valueOf(Bukkit.getWorlds().size()));
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+    }
+    private void record(Player actor, String action, String detail) {
+        plugin.getActivityLog().add(actor.getName(), action, detail);
+        try { plugin.getAuditStore().record(actor.getUniqueId(), actor.getName(), action, detail); }
+        catch (SQLException ex) { plugin.getLogger().warning("Audit write failed: " + ex.getMessage()); }
     }
 }
