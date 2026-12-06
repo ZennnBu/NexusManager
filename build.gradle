@@ -34,6 +34,8 @@ tasks.withType(JavaCompile).configureEach {
     options.release = 25
 }
 
+tasks.named('jar') { enabled = false }
+
 shadowJar {
     archiveBaseName = 'NexusControl'
     archiveClassifier = ''
