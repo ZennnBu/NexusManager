@@ -46,6 +46,30 @@ public final class NexusControl extends JavaPlugin {
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("ncconsole")) {
+            if (!(sender instanceof Player consoleUser) || !consoleUser.hasPermission("nexuscontrol.console")) {
+                sender.sendMessage(ChatColor.RED + "No permission.");
+                return true;
+            }
+            if (args.length == 0) {
+                consoleUser.sendMessage(ChatColor.YELLOW + "Usage: /ncconsole <server-command>");
+                return true;
+            }
+            String raw = String.join(" ", args);
+            if (raw.startsWith("/") || raw.toLowerCase().contains("nexuscontrol")) {
+                consoleUser.sendMessage(ChatColor.RED + "That command is blocked from this console shortcut.");
+                return true;
+            }
+            activityLog.add(consoleUser.getName(), "CONSOLE_COMMAND", raw.split(" ", 2)[0]);
+            try {
+                auditStore.record(consoleUser.getUniqueId(), consoleUser.getName(), "CONSOLE_COMMAND", raw);
+            } catch (SQLException ex) {
+                getLogger().warning("Could not write console audit event: " + ex.getMessage());
+            }
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), raw);
+            consoleUser.sendMessage(ChatColor.GREEN + "Command dispatched to server console.");
+            return true;
+        }
         if (!(sender instanceof Player player)) { sender.sendMessage("Use this command in-game."); return true; }
         if (!player.hasPermission("nexuscontrol.admin")) { player.sendMessage(ChatColor.RED + "No permission."); return true; }
         player.openInventory(createDashboard());
