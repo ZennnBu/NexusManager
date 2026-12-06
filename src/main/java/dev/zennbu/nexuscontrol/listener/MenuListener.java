@@ -14,7 +14,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -116,15 +115,18 @@ public final class MenuListener implements Listener {
     private void openSessions(Player p) {
         Inventory inv = MenuFactory.menu("Player Sessions");
         int slot = 0;
-        try (ResultSet rs = plugin.getSessionStore().queryRecent(45)) {
-            while (rs.next() && slot < 45) {
-                long time = rs.getLong("event_time");
-                String formatted = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(time));
-                MenuFactory.item(inv, slot++, rs.getString("event").equals("JOIN") ? Material.LIME_DYE : Material.GRAY_DYE,
-                        rs.getString("player_name") + " - " + rs.getString("event"), formatted);
+        try {
+            for (SessionStore.SessionEvent event : plugin.getSessionStore().queryRecent(45)) {
+                String formatted = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss")
+                        .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(event.timestamp()));
+                MenuFactory.item(inv, slot++, event.event().equals("JOIN") ? Material.LIME_DYE : Material.GRAY_DYE,
+                        event.playerName() + " - " + event.event(), formatted);
             }
-        } catch (SQLException ex) { p.sendMessage(ChatColor.RED + "Could not read session history: " + ex.getMessage()); }
-        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+        } catch (SQLException ex) {
+            p.sendMessage(ChatColor.RED + "Could not read session history: " + ex.getMessage());
+        }
+        MenuFactory.item(inv, 49, Material.ARROW, "Back");
+        p.openInventory(inv);
     }
     private void openEconomy(Player p) {
         Inventory inv = MenuFactory.menu("Economy Manager");
@@ -148,8 +150,22 @@ public final class MenuListener implements Listener {
     }
     private void openAudit(Player p) {
         Inventory inv = MenuFactory.menu("Security & Audit");
-        MenuFactory.item(inv, 22, Material.WRITABLE_BOOK, "Current-session activity", "Entries: " + plugin.getActivityLog().snapshot().length, "Activity log clears when the server restarts");
-        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+        int slot = 0;
+        try {
+            for (var entry : plugin.getAuditStore().recent(45)) {
+                String time = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss")
+                        .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(entry.timestamp()));
+                MenuFactory.item(inv, slot++, Material.WRITABLE_BOOK,
+                        entry.action() + " - " + entry.actor(), time, entry.detail());
+            }
+        } catch (SQLException ex) {
+            p.sendMessage(ChatColor.RED + "Could not read audit history: " + ex.getMessage());
+        }
+        MenuFactory.item(inv, 46, Material.PAPER, "Current-session activity",
+                "Entries: " + plugin.getActivityLog().snapshot().length,
+                "Player activity clears on restart");
+        MenuFactory.item(inv, 49, Material.ARROW, "Back");
+        p.openInventory(inv);
     }
     private void openPerformance(Player p) {
         Inventory inv = MenuFactory.menu("Performance Monitor");
