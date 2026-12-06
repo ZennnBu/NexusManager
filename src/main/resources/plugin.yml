@@ -5,6 +5,9 @@ api-version: '1.21.11'
 author: Zennbu
 description: Premium all-in-one server management suite.
 commands:
+  ncconsole:
+    description: Execute a server console command through NexusControl.
+    permission: nexuscontrol.console
   nexuscontrol:
     description: Open the NexusControl management dashboard.
     aliases: [nexus, nc]
