@@ -181,9 +181,14 @@ public final class MenuListener implements Listener {
         Inventory inv = MenuFactory.menu("Player Sessions");
         int slot = 0;
         try {
-            for (SessionStore.SessionEvent event : plugin.getSessionStore().queryRecent(45)) {
-                String formatted = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(event.timestamp()));
-                MenuFactory.item(inv, slot++, event.event().equals("JOIN") ? Material.LIME_DYE : Material.GRAY_DYE, event.playerName() + " - " + event.event(), formatted);
+            for (SessionStore.PlayerSession session : plugin.getSessionStore().querySessions(45)) {
+                String joined = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss")
+                        .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(session.joinTimestamp()));
+                long seconds = session.durationMillis(System.currentTimeMillis()) / 1000;
+                String duration = (seconds / 3600) + "h " + ((seconds % 3600) / 60) + "m " + (seconds % 60) + "s";
+                String state = session.online() ? "Currently online" : "Left";
+                MenuFactory.item(inv, slot++, session.online() ? Material.LIME_DYE : Material.GRAY_DYE,
+                        session.playerName(), "Joined: " + joined, "Session: " + duration, state);
             }
         } catch (SQLException ex) { p.sendMessage(ChatColor.RED + "Could not read session history."); }
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
