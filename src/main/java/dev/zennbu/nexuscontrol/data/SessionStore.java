@@ -52,7 +52,8 @@ public final class SessionStore implements AutoCloseable {
     public synchronized List<PlayerSession> querySessions(int limit) throws SQLException {
         List<PlayerSession> sessions = new ArrayList<>();
         String sql = "SELECT j.uuid, j.player_name, j.event_time, " +
-                "(SELECT MIN(l.event_time) FROM player_sessions l WHERE l.uuid=j.uuid AND l.event='LEAVE' AND l.event_time>=j.event_time) AS leave_time " +
+                "(SELECT MIN(l.event_time) FROM player_sessions l WHERE l.uuid=j.uuid AND l.event='LEAVE' AND l.event_time>=j.event_time " +
+                "AND l.event_time < COALESCE((SELECT MIN(j2.event_time) FROM player_sessions j2 WHERE j2.uuid=j.uuid AND j2.event='JOIN' AND j2.event_time>j.event_time), 9223372036854775807)) AS leave_time " +
                 "FROM player_sessions j WHERE j.event='JOIN' ORDER BY j.event_time DESC LIMIT ?";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, Math.max(1, Math.min(limit, 200)));
