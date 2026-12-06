@@ -62,7 +62,7 @@ public final class NexusControl extends JavaPlugin {
             }
             activityLog.add(consoleUser.getName(), "CONSOLE_COMMAND", raw.split(" ", 2)[0]);
             try {
-                auditStore.record(consoleUser.getUniqueId(), consoleUser.getName(), "CONSOLE_COMMAND", raw);
+                auditStore.record(consoleUser.getUniqueId(), consoleUser.getName(), "CONSOLE_COMMAND", raw.split(" ", 2)[0]);
             } catch (SQLException ex) {
                 getLogger().warning("Could not write console audit event: " + ex.getMessage());
             }
