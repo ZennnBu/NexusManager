@@ -75,10 +75,10 @@ public final class MenuListener implements Listener {
         if (title.equals("World Manager")) {
             World world = worldAtSlot(slot);
             if (world != null) {
-                if (slot % 3 == 1) {
+                if ((slot - 10) % 3 == 1) {
                     world.setTime((world.getTime() + 6000) % 24000);
                     record(actor, "WORLD_TIME", world.getName() + " advanced by 6 hours");
-                } else if (slot % 3 == 2) {
+                } else if ((slot - 10) % 3 == 2) {
                     world.setStorm(!world.hasStorm());
                     record(actor, "WORLD_WEATHER", world.getName() + " storm=" + world.hasStorm());
                 } else {
