@@ -7,7 +7,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
-import org.bukkit.WeatherType;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -37,6 +36,12 @@ public final class MenuListener implements Listener {
         if (!(e.getWhoClicked() instanceof Player actor)) return;
         String title = ChatColor.stripColor(e.getView().getTitle());
         if (!isOurMenu(title)) return;
+        if (!actor.hasPermission("nexuscontrol.admin")) {
+            e.setCancelled(true);
+            actor.closeInventory();
+            actor.sendMessage(ChatColor.RED + "Your NexusControl permission is no longer active.");
+            return;
+        }
         e.setCancelled(true);
         if (e.getClickedInventory() == null || e.getClickedInventory() != e.getView().getTopInventory()) return;
         int slot = e.getRawSlot();
@@ -90,6 +95,7 @@ public final class MenuListener implements Listener {
             return;
         }
         if (title.equals("Player Manager")) {
+            if (slot == 46) { openSessions(actor); return; }
             if (slot >= 10 && slot < 45) {
                 int index = slot - 10;
                 if (index < Bukkit.getOnlinePlayers().size()) {
@@ -166,6 +172,7 @@ public final class MenuListener implements Listener {
             if (slot >= 45) break;
             MenuFactory.item(inv, slot++, Material.PLAYER_HEAD, online.getName(), "World: " + online.getWorld().getName(), "Ping: " + online.getPing() + " ms", "Click to manage");
         }
+        MenuFactory.item(inv, 46, Material.BOOK, "Join / Leave History", "Permanent history with session durations");
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openPlayerActions(Player actor, Player target) {
