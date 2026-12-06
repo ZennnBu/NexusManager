@@ -17,15 +17,15 @@ public final class DashboardHolder implements InventoryHolder {
     }
 
     public static void populate(Inventory inventory) {
-        set(inventory, 10, Material.GRASS_BLOCK, "World Management", "World controls and information");
-        set(inventory, 12, Material.COMMAND_BLOCK, "Server Management", "Server status and controls");
-        set(inventory, 14, Material.PLAYER_HEAD, "Player Management", "Player profiles and sessions");
+        set(inventory, 10, Material.GRASS_BLOCK, "World Management", "World time, weather and thunder controls");
+        set(inventory, 12, Material.COMMAND_BLOCK, "Server Management", "Whitelist and maintenance notices");
+        set(inventory, 14, Material.PLAYER_HEAD, "Player Management", "Online player actions and session history");
         set(inventory, 16, Material.GOLD_INGOT, "Economy Management", "Vault economy tools");
         set(inventory, 28, Material.COMPASS, "Utility Center", "Server utilities and quick actions");
-        set(inventory, 30, Material.LECTERN, "Console Viewer", "View recent console output");
-        set(inventory, 32, Material.CHEST, "File Manager", "Browse approved server files");
+        set(inventory, 30, Material.LECTERN, "Console Viewer", "Host console output is panel-managed");
+        set(inventory, 32, Material.CHEST, "File Manager", "Restricted file access status");
         set(inventory, 34, Material.SHIELD, "Security & Audit", "Staff actions and audit history");
-        set(inventory, 40, Material.HEART_OF_THE_SEA, "Performance Monitor", "TPS, memory and diagnostics");
+        set(inventory, 40, Material.HEART_OF_THE_SEA, "Performance Monitor", "JVM heap and server diagnostics");
     }
 
     private static void set(Inventory inventory, int slot, Material material, String name, String lore) {
@@ -33,7 +33,7 @@ public final class DashboardHolder implements InventoryHolder {
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             meta.setDisplayName(ChatColor.AQUA + name);
-            meta.setLore(List.of(ChatColor.GRAY + lore, ChatColor.DARK_GRAY + "Module foundation"));
+            meta.setLore(List.of(ChatColor.GRAY + lore, ChatColor.DARK_GRAY + "Open management module"));
             item.setItemMeta(meta);
         }
         inventory.setItem(slot, item);
