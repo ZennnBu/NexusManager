@@ -480,7 +480,7 @@ public final class MenuListener implements Listener {
         MenuFactory.item(inv, 13, Material.CLOCK, "Heap maximum", Runtime.getRuntime().maxMemory() / 1048576 + " MB");
         MenuFactory.item(inv, 15, Material.PLAYER_HEAD, "Online players", String.valueOf(Bukkit.getOnlinePlayers().size()));
         MenuFactory.item(inv, 22, Material.GRASS_BLOCK, "Loaded worlds", String.valueOf(Bukkit.getWorlds().size()));
-        int chunks = Bukkit.getWorlds().stream().mapToInt(World::getLoadedChunks).sum();
+        int chunks = Bukkit.getWorlds().stream().mapToInt(w -> w.getLoadedChunks().length).sum();
         int entities = Bukkit.getWorlds().stream().mapToInt(w -> w.getEntities().size()).sum();
         int processors = Runtime.getRuntime().availableProcessors();
         MenuFactory.item(inv, 29, Material.MAP, "Loaded chunks", String.valueOf(chunks));
