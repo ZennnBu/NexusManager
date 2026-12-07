@@ -95,6 +95,14 @@ public final class MenuListener implements Listener {
             }
             return;
         }
+        if (title.equals("Economy Manager")) {
+            if (slot >= 10 && slot < 45) {
+                int index = slot - 10;
+                Player target = Bukkit.getOnlinePlayers().stream().skip(index).findFirst().orElse(null);
+                if (target != null && getEconomy() != null) openEconomyPlayer(actor, target);
+            }
+            return;
+        }
         if (title.equals("Player Manager")) {
             if (slot == 46) { openSessions(actor); return; }
             if (slot >= 10 && slot < 45) {
