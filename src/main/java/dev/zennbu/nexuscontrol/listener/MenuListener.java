@@ -58,12 +58,41 @@ public final class MenuListener implements Listener {
                 case 32 -> openFiles(actor);
                 case 34 -> openAudit(actor);
                 case 40 -> openPerformance(actor);
+                case 22 -> openBackups(actor);
+                case 24 -> openAutomation(actor);
+                case 26 -> openMaintenance(actor);
                 default -> {}
             }
             return;
         }
         if (slot == 49) { actor.openInventory(plugin.createDashboard()); return; }
 
+        if (title.equals("Backup Center") && slot == 13) {
+            plugin.getBackupManager().create(actor);
+            actor.sendMessage(ChatColor.YELLOW + "Backup started asynchronously.");
+            record(actor, "BACKUP_STARTED", "plugins directory snapshot");
+            return;
+        }
+        if (title.equals("Automation Center")) {
+            var auto = plugin.getAutomationManager();
+            if (slot == 11) auto.setEnabled(!auto.isEnabled());
+            else if (slot == 13) auto.setAction("clear-weather");
+            else if (slot == 15) auto.setAction("day");
+            else if (slot == 17) auto.setAction("night");
+            else if (slot == 19) auto.setAction("notice");
+            else return;
+            record(actor, "AUTOMATION_CONFIG", "enabled=" + auto.isEnabled() + ", action=" + auto.action());
+            openAutomation(actor);
+            return;
+        }
+        if (title.equals("Maintenance Lock") && slot == 13) {
+            boolean enabled = !plugin.isMaintenanceEnabled();
+            plugin.setMaintenanceEnabled(enabled);
+            record(actor, "MAINTENANCE_LOCK", enabled ? "Enabled" : "Disabled");
+            actor.sendMessage(ChatColor.GREEN + "Maintenance lock " + (enabled ? "enabled." : "disabled.") + " Existing players stay online.");
+            openMaintenance(actor);
+            return;
+        }
         if (title.equals("Server Manager")) {
             if (slot == 11) {
                 boolean next = !Bukkit.hasWhitelist();
@@ -176,7 +205,7 @@ public final class MenuListener implements Listener {
         return t.equals("NexusControl") || t.equals("World Manager") || t.equals("Server Manager") || t.equals("Player Manager")
                 || t.equals("Economy Manager") || t.equals("Utility Manager") || t.equals("Console Viewer")
                 || t.equals("File Manager") || t.equals("Security & Audit") || t.equals("Performance Monitor")
-                || t.equals("Player Sessions") || t.equals("Current Activity") || t.startsWith("Player: ") || t.startsWith("Economy: ");
+                || t.equals("Player Sessions") || t.equals("Current Activity") || t.equals("Backup Center") || t.equals("Automation Center") || t.equals("Maintenance Lock") || t.startsWith("Player: ") || t.startsWith("Economy: ");
     }
 
     private World worldAtSlot(int slot) {
@@ -195,6 +224,31 @@ public final class MenuListener implements Listener {
             MenuFactory.item(inv, base + 1, Material.CLOCK, "Advance time", "Click: +6 hours", "Time: " + w.getTime());
             MenuFactory.item(inv, base + 2, Material.WATER_BUCKET, "Toggle storm", "Click: toggle rain", "Raining: " + w.hasStorm());
         }
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+    }
+    private void openBackups(Player p) {
+        Inventory inv = MenuFactory.menu("Backup Center");
+        MenuFactory.item(inv, 13, Material.ENDER_CHEST, "Create ZIP backup", "Copies plugins/ to NexusControl/backups/", "Runs asynchronously", "Safety cap: 1.5 GB / 20,000 files");
+        MenuFactory.item(inv, 22, Material.BOOK, "Backup location", "plugins/NexusControl/backups/");
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+    }
+    private void openAutomation(Player p) {
+        Inventory inv = MenuFactory.menu("Automation Center");
+        var a = plugin.getAutomationManager();
+        MenuFactory.item(inv, 11, a.isEnabled() ? Material.LIME_DYE : Material.GRAY_DYE, a.isEnabled() ? "Disable automation" : "Enable automation", "Current: " + a.isEnabled(), "Interval: " + a.interval() + " minutes");
+        MenuFactory.item(inv, 13, Material.WATER_BUCKET, "Clear weather", "Set scheduled action");
+        MenuFactory.item(inv, 15, Material.SUNFLOWER, "Day", "Set scheduled action");
+        MenuFactory.item(inv, 17, Material.CLOCK, "Night", "Set scheduled action");
+        MenuFactory.item(inv, 19, Material.BELL, "Notice", "Set scheduled action");
+        MenuFactory.item(inv, 31, Material.PAPER, "Current action", a.action());
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+    }
+    private void openMaintenance(Player p) {
+        Inventory inv = MenuFactory.menu("Maintenance Lock");
+        boolean on = plugin.isMaintenanceEnabled();
+        MenuFactory.item(inv, 13, on ? Material.REDSTONE_BLOCK : Material.LIME_CONCRETE, on ? "Disable maintenance lock" : "Enable maintenance lock",
+                "Current: " + (on ? "ENABLED" : "DISABLED"), "Blocks new logins without bypass permission", "Existing players are not kicked");
+        MenuFactory.item(inv, 22, Material.SHIELD, "Bypass permission", "nexuscontrol.maintenance.bypass (OP by default)");
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openServer(Player p) {

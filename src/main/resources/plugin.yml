@@ -12,6 +12,12 @@ commands:
   ncfile:
     description: List, view and safely edit approved plugin YAML configs.
     permission: nexuscontrol.files
+  ncbackup:
+    description: Create a local plugins directory ZIP backup.
+    permission: nexuscontrol.backup
+  ncauto:
+    description: Configure safe scheduled server automation.
+    permission: nexuscontrol.automation
   nexuscontrol:
     description: Open the NexusControl management dashboard.
     aliases: [nexus, nc]
@@ -21,8 +27,17 @@ permissions:
     description: Access the NexusControl management dashboard.
     default: op
   nexuscontrol.console:
-    description: Access console viewing and command controls.
+    description: Access console command dispatch.
     default: op
   nexuscontrol.files:
-    description: Access the server file manager.
+    description: Access restricted plugin config files.
+    default: op
+  nexuscontrol.backup:
+    description: Create local ZIP backups.
+    default: op
+  nexuscontrol.automation:
+    description: Configure scheduled automation.
+    default: op
+  nexuscontrol.maintenance.bypass:
+    description: Join while maintenance lock is enabled.
     default: op

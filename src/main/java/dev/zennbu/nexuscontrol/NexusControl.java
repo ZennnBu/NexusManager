@@ -4,6 +4,9 @@ import dev.zennbu.nexuscontrol.data.ActivityLog;
 import dev.zennbu.nexuscontrol.data.AuditStore;
 import dev.zennbu.nexuscontrol.data.SessionStore;
 import dev.zennbu.nexuscontrol.data.SafeConfigManager;
+import dev.zennbu.nexuscontrol.data.BackupManager;
+import dev.zennbu.nexuscontrol.data.AutomationManager;
+import dev.zennbu.nexuscontrol.listener.MaintenanceListener;
 import java.io.IOException;
 import dev.zennbu.nexuscontrol.gui.DashboardHolder;
 import dev.zennbu.nexuscontrol.listener.MenuListener;
@@ -23,6 +26,8 @@ public final class NexusControl extends JavaPlugin {
     private SessionStore sessionStore;
     private AuditStore auditStore;
     private SafeConfigManager safeConfigManager;
+    private BackupManager backupManager;
+    private AutomationManager automationManager;
     private final ActivityLog activityLog = new ActivityLog();
     private long enabledAt;
 
@@ -31,26 +36,68 @@ public final class NexusControl extends JavaPlugin {
         if (!getDataFolder().exists() && !getDataFolder().mkdirs()) {
             getLogger().severe("Could not create plugin data folder."); getServer().getPluginManager().disablePlugin(this); return;
         }
+        saveDefaultConfig();
+        getConfig().addDefault("maintenance.enabled", false);
+        getConfig().addDefault("automation.enabled", false);
+        getConfig().addDefault("automation.interval-minutes", 60);
+        getConfig().addDefault("automation.action", "clear-weather");
+        getConfig().options().copyDefaults(true);
+        saveConfig();
         try {
             sessionStore = new SessionStore(new File(getDataFolder(), "sessions.db")); sessionStore.initialize();
             auditStore = new AuditStore(new File(getDataFolder(), "audit.db")); auditStore.initialize();
             safeConfigManager = new SafeConfigManager(getServer().getWorldContainer());
+            backupManager = new BackupManager(this);
+            automationManager = new AutomationManager(this);
         } catch (SQLException | IOException ex) {
             getLogger().severe("Database initialization failed: " + ex.getMessage()); getServer().getPluginManager().disablePlugin(this); return;
         }
         Bukkit.getPluginManager().registerEvents(new PlayerSessionListener(this, sessionStore), this);
+        Bukkit.getPluginManager().registerEvents(new MaintenanceListener(this), this);
+        automationManager.start();
         Bukkit.getPluginManager().registerEvents(new PlayerActivityListener(this), this);
         Bukkit.getPluginManager().registerEvents(new MenuListener(this), this);
         getLogger().info("NexusControl enabled. Session history is persistent; player activity is memory-only.");
     }
 
     @Override public void onDisable() {
+        if (automationManager != null) automationManager.stop();
         if (sessionStore != null) sessionStore.close();
         if (auditStore != null) auditStore.close();
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (command.getName().equalsIgnoreCase("ncfile")) return handleFileCommand(sender, args);
+        if (command.getName().equalsIgnoreCase("ncbackup")) {
+            if (!sender.hasPermission("nexuscontrol.backup")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            if (args.length != 1 || !args[0].equalsIgnoreCase("create")) { sender.sendMessage(ChatColor.YELLOW + "Usage: /ncbackup create"); return true; }
+            backupManager.create(sender);
+            sender.sendMessage(ChatColor.YELLOW + "Backup started asynchronously.");
+            try { auditStore.record(sender instanceof Player p ? p.getUniqueId() : null, sender.getName(), "BACKUP_STARTED", "plugins directory snapshot"); }
+            catch (SQLException ex) { getLogger().warning("Backup audit failed: " + ex.getMessage()); }
+            return true;
+        }
+        if (command.getName().equalsIgnoreCase("ncauto")) {
+            if (!sender.hasPermission("nexuscontrol.automation")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            if (args.length == 0 || args[0].equalsIgnoreCase("status")) {
+                sender.sendMessage(ChatColor.GOLD + "Automation: " + (automationManager.isEnabled() ? "ENABLED" : "DISABLED") + " | every " + automationManager.interval() + "m | action: " + automationManager.action());
+                sender.sendMessage(ChatColor.YELLOW + "/ncauto enable|disable|interval <5-1440>|action <clear-weather|day|night|notice>");
+                return true;
+            }
+            try {
+                switch (args[0].toLowerCase()) {
+                    case "enable" -> automationManager.setEnabled(true);
+                    case "disable" -> automationManager.setEnabled(false);
+                    case "interval" -> { if (args.length != 2) throw new IllegalArgumentException("Use /ncauto interval <5-1440>."); automationManager.setInterval(Long.parseLong(args[1])); }
+                    case "action" -> { if (args.length != 2) throw new IllegalArgumentException("Use /ncauto action <clear-weather|day|night|notice>."); automationManager.setAction(args[1].toLowerCase()); }
+                    default -> throw new IllegalArgumentException("Unknown option. Use /ncauto status.");
+                }
+                try { auditStore.record(sender instanceof Player p ? p.getUniqueId() : null, sender.getName(), "AUTOMATION_CONFIG", String.join(" ", args)); }
+                catch (SQLException ex) { getLogger().warning("Automation audit failed: " + ex.getMessage()); }
+                sender.sendMessage(ChatColor.GREEN + "Automation settings saved.");
+            } catch (IllegalArgumentException ex) { sender.sendMessage(ChatColor.RED + ex.getMessage()); }
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("ncconsole")) {
             if (!(sender instanceof Player consoleUser) || !consoleUser.hasPermission("nexuscontrol.console")) {
                 sender.sendMessage(ChatColor.RED + "No permission.");
@@ -126,6 +173,10 @@ public final class NexusControl extends JavaPlugin {
     }
 
     public SafeConfigManager getSafeConfigManager() { return safeConfigManager; }
+    public BackupManager getBackupManager() { return backupManager; }
+    public AutomationManager getAutomationManager() { return automationManager; }
+    public boolean isMaintenanceEnabled() { return getConfig().getBoolean("maintenance.enabled", false); }
+    public void setMaintenanceEnabled(boolean enabled) { getConfig().set("maintenance.enabled", enabled); saveConfig(); }
 
     public Inventory createDashboard() {
         Inventory inv = Bukkit.createInventory(new DashboardHolder(), 54, ChatColor.DARK_PURPLE + "NexusControl");

@@ -1,0 +1,8 @@
+# NexusControl settings
+maintenance:
+  enabled: false
+
+automation:
+  enabled: false
+  interval-minutes: 60
+  action: clear-weather

@@ -26,6 +26,9 @@ public final class DashboardHolder implements InventoryHolder {
         set(inventory, 32, Material.CHEST, "File Manager", "Restricted file access status");
         set(inventory, 34, Material.SHIELD, "Security & Audit", "Staff actions and audit history");
         set(inventory, 40, Material.HEART_OF_THE_SEA, "Performance Monitor", "JVM heap and server diagnostics");
+        set(inventory, 22, Material.ENDER_CHEST, "Backup Center", "Create local plugins-directory ZIP backup");
+        set(inventory, 24, Material.REPEATER, "Automation Center", "Safe scheduled server tasks");
+        set(inventory, 26, Material.REDSTONE_BLOCK, "Maintenance Lock", "Block new non-staff logins");
     }
 
     private static void set(Inventory inventory, int slot, Material material, String name, String lore) {
