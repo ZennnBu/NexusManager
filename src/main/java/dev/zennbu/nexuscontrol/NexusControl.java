@@ -3,6 +3,8 @@ package dev.zennbu.nexuscontrol;
 import dev.zennbu.nexuscontrol.data.ActivityLog;
 import dev.zennbu.nexuscontrol.data.AuditStore;
 import dev.zennbu.nexuscontrol.data.SessionStore;
+import dev.zennbu.nexuscontrol.data.SafeConfigManager;
+import java.io.IOException;
 import dev.zennbu.nexuscontrol.gui.DashboardHolder;
 import dev.zennbu.nexuscontrol.listener.MenuListener;
 import dev.zennbu.nexuscontrol.listener.PlayerActivityListener;
@@ -20,6 +22,7 @@ import java.sql.SQLException;
 public final class NexusControl extends JavaPlugin {
     private SessionStore sessionStore;
     private AuditStore auditStore;
+    private SafeConfigManager safeConfigManager;
     private final ActivityLog activityLog = new ActivityLog();
     private long enabledAt;
 
@@ -31,7 +34,8 @@ public final class NexusControl extends JavaPlugin {
         try {
             sessionStore = new SessionStore(new File(getDataFolder(), "sessions.db")); sessionStore.initialize();
             auditStore = new AuditStore(new File(getDataFolder(), "audit.db")); auditStore.initialize();
-        } catch (SQLException ex) {
+            safeConfigManager = new SafeConfigManager(getServer().getWorldContainer());
+        } catch (SQLException | IOException ex) {
             getLogger().severe("Database initialization failed: " + ex.getMessage()); getServer().getPluginManager().disablePlugin(this); return;
         }
         Bukkit.getPluginManager().registerEvents(new PlayerSessionListener(this, sessionStore), this);
@@ -46,6 +50,7 @@ public final class NexusControl extends JavaPlugin {
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("ncfile")) return handleFileCommand(sender, args);
         if (command.getName().equalsIgnoreCase("ncconsole")) {
             if (!(sender instanceof Player consoleUser) || !consoleUser.hasPermission("nexuscontrol.console")) {
                 sender.sendMessage(ChatColor.RED + "No permission.");
@@ -75,6 +80,52 @@ public final class NexusControl extends JavaPlugin {
         player.openInventory(createDashboard());
         return true;
     }
+
+
+    private boolean handleFileCommand(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("nexuscontrol.files")) {
+            sender.sendMessage(ChatColor.RED + "No permission.");
+            return true;
+        }
+        if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
+            sender.sendMessage(ChatColor.YELLOW + "/ncfile list");
+            sender.sendMessage(ChatColor.YELLOW + "/ncfile view <plugin-folder>");
+            sender.sendMessage(ChatColor.YELLOW + "/ncfile set <plugin-folder> <yaml.path> <value>");
+            return true;
+        }
+        try {
+            if (args[0].equalsIgnoreCase("list")) {
+                var names = safeConfigManager.listConfigs();
+                sender.sendMessage(ChatColor.GOLD + "Approved plugin configs (" + names.size() + "): " + String.join(", ", names));
+                return true;
+            }
+            if (args[0].equalsIgnoreCase("view") && args.length == 2) {
+                var lines = safeConfigManager.viewKeys(args[1]);
+                sender.sendMessage(ChatColor.GOLD + "Config keys for " + args[1] + " (secrets redacted):");
+                for (String line : lines) sender.sendMessage(ChatColor.GRAY + line);
+                return true;
+            }
+            if (args[0].equalsIgnoreCase("set") && args.length >= 4) {
+                String value = String.join(" ", java.util.Arrays.copyOfRange(args, 3, args.length));
+                safeConfigManager.setValue(args[1], args[2], value);
+                auditStore.record(sender instanceof Player p ? p.getUniqueId() : null,
+                        sender.getName(), "YAML_CONFIG_EDIT", args[1] + " :: " + args[2]);
+                sender.sendMessage(ChatColor.GREEN + "Saved " + args[1] + " config. Backup: config.yml.nexuscontrol.bak");
+                sender.sendMessage(ChatColor.YELLOW + "The target plugin may need a restart to load the new setting.");
+                return true;
+            }
+        } catch (IllegalArgumentException | IOException ex) {
+            sender.sendMessage(ChatColor.RED + "File operation blocked: " + ex.getMessage());
+            return true;
+        } catch (SQLException ex) {
+            sender.sendMessage(ChatColor.RED + "Saved, but audit logging failed: " + ex.getMessage());
+            return true;
+        }
+        sender.sendMessage(ChatColor.RED + "Invalid syntax. Use /ncfile help.");
+        return true;
+    }
+
+    public SafeConfigManager getSafeConfigManager() { return safeConfigManager; }
 
     public Inventory createDashboard() {
         Inventory inv = Bukkit.createInventory(new DashboardHolder(), 54, ChatColor.DARK_PURPLE + "NexusControl");
