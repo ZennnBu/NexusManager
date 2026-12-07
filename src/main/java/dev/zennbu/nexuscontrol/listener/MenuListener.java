@@ -26,6 +26,7 @@ import java.util.UUID;
 public final class MenuListener implements Listener {
     private final NexusControl plugin;
     private final Map<UUID, UUID> selectedPlayers = new HashMap<>();
+    private final Map<UUID, String> selectedConfigFolders = new HashMap<>();
 
     public MenuListener(NexusControl plugin) { this.plugin = plugin; }
 
@@ -70,7 +71,7 @@ public final class MenuListener implements Listener {
             return;
         }
         if (slot == 49) {
-            if (title.startsWith("Config Keys - ")) openFiles(actor);
+            if (title.equals("Config Keys")) openFiles(actor);
             else actor.openInventory(plugin.createDashboard());
             return;
         }
@@ -81,8 +82,9 @@ public final class MenuListener implements Listener {
             } catch (java.io.IOException ex) { actor.sendMessage(ChatColor.RED + "Could not list config files."); }
             return;
         }
-        if (title.startsWith("Config Keys - ") && slot >= 0 && slot < 45) {
-            String folder = title.substring("Config Keys - ".length());
+        if (title.equals("Config Keys") && slot >= 0 && slot < 45) {
+            String folder = selectedConfigFolders.get(actor.getUniqueId());
+            if (folder == null) { actor.sendMessage(ChatColor.RED + "Config selection expired."); openFiles(actor); return; }
             try {
                 var keys = plugin.getSafeConfigManager().editableKeys(folder);
                 if (slot < keys.size()) plugin.getChatInputListener().requestEdit(actor, folder, keys.get(slot));
@@ -232,7 +234,7 @@ public final class MenuListener implements Listener {
                 || t.equals("File Manager") || t.equals("Security & Audit") || t.equals("Performance Monitor")
                 || t.equals("Player Sessions") || t.equals("Current Activity") || t.equals("Backup Center") || t.equals("Automation Center") || t.equals("Maintenance Lock")
                 || t.equals("Server Timeline") || t.equals("Notifications Center") || t.equals("Staff Analytics") || t.equals("Smart Search")
-                || t.equals("Config Keys") || t.startsWith("Config Keys - ") || t.startsWith("Player: ") || t.startsWith("Economy: ");
+                || t.equals("Config Keys") || t.startsWith("Player: ") || t.startsWith("Economy: ");
     }
 
     private World worldAtSlot(int slot) {
@@ -304,7 +306,8 @@ public final class MenuListener implements Listener {
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openConfigKeys(Player p, String folder) {
-        Inventory inv = MenuFactory.menu("Config Keys - " + folder);
+        selectedConfigFolders.put(p.getUniqueId(), folder);
+        Inventory inv = MenuFactory.menu("Config Keys");
         try {
             var keys = plugin.getSafeConfigManager().editableKeys(folder);
             int slot = 0;
@@ -477,7 +480,7 @@ public final class MenuListener implements Listener {
         MenuFactory.item(inv, 13, Material.CLOCK, "Heap maximum", Runtime.getRuntime().maxMemory() / 1048576 + " MB");
         MenuFactory.item(inv, 15, Material.PLAYER_HEAD, "Online players", String.valueOf(Bukkit.getOnlinePlayers().size()));
         MenuFactory.item(inv, 22, Material.GRASS_BLOCK, "Loaded worlds", String.valueOf(Bukkit.getWorlds().size()));
-        int chunks = Bukkit.getWorlds().stream().mapToInt(w -> w.getLoadedChunks().length).sum();
+        int chunks = Bukkit.getWorlds().stream().mapToInt(World::getLoadedChunks).sum();
         int entities = Bukkit.getWorlds().stream().mapToInt(w -> w.getEntities().size()).sum();
         int processors = Runtime.getRuntime().availableProcessors();
         MenuFactory.item(inv, 29, Material.MAP, "Loaded chunks", String.valueOf(chunks));
