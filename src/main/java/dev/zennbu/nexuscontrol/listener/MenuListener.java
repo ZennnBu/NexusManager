@@ -61,11 +61,36 @@ public final class MenuListener implements Listener {
                 case 22 -> openBackups(actor);
                 case 24 -> openAutomation(actor);
                 case 26 -> openMaintenance(actor);
+                case 36 -> openTimeline(actor);
+                case 38 -> openNotifications(actor);
+                case 42 -> openStaffAnalytics(actor);
+                case 44 -> openSearch(actor);
                 default -> {}
             }
             return;
         }
-        if (slot == 49) { actor.openInventory(plugin.createDashboard()); return; }
+        if (slot == 49) {
+            if (title.startsWith("Config Keys - ")) openFiles(actor);
+            else actor.openInventory(plugin.createDashboard());
+            return;
+        }
+        if (title.equals("File Manager") && slot >= 0 && slot < 45) {
+            try {
+                var configs = plugin.getSafeConfigManager().listConfigs();
+                if (slot < configs.size()) openConfigKeys(actor, configs.get(slot));
+            } catch (java.io.IOException ex) { actor.sendMessage(ChatColor.RED + "Could not list config files."); }
+            return;
+        }
+        if (title.startsWith("Config Keys - ") && slot >= 0 && slot < 45) {
+            String folder = title.substring("Config Keys - ".length());
+            try {
+                var keys = plugin.getSafeConfigManager().editableKeys(folder);
+                if (slot < keys.size()) plugin.getChatInputListener().requestEdit(actor, folder, keys.get(slot));
+            } catch (java.io.IOException | IllegalArgumentException ex) {
+                actor.sendMessage(ChatColor.RED + "Could not open config key: " + ex.getMessage());
+            }
+            return;
+        }
 
         if (title.equals("Backup Center") && slot == 13) {
             plugin.getBackupManager().create(actor);
@@ -205,7 +230,9 @@ public final class MenuListener implements Listener {
         return t.equals("NexusControl") || t.equals("World Manager") || t.equals("Server Manager") || t.equals("Player Manager")
                 || t.equals("Economy Manager") || t.equals("Utility Manager") || t.equals("Console Viewer")
                 || t.equals("File Manager") || t.equals("Security & Audit") || t.equals("Performance Monitor")
-                || t.equals("Player Sessions") || t.equals("Current Activity") || t.equals("Backup Center") || t.equals("Automation Center") || t.equals("Maintenance Lock") || t.startsWith("Player: ") || t.startsWith("Economy: ");
+                || t.equals("Player Sessions") || t.equals("Current Activity") || t.equals("Backup Center") || t.equals("Automation Center") || t.equals("Maintenance Lock")
+                || t.equals("Server Timeline") || t.equals("Notifications Center") || t.equals("Staff Analytics") || t.equals("Smart Search")
+                || t.equals("Config Keys") || t.startsWith("Config Keys - ") || t.startsWith("Player: ") || t.startsWith("Economy: ");
     }
 
     private World worldAtSlot(int slot) {
@@ -226,10 +253,84 @@ public final class MenuListener implements Listener {
         }
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
+    private void openTimeline(Player p) {
+        Inventory inv = MenuFactory.menu("Server Timeline");
+        java.util.List<dev.zennbu.nexuscontrol.data.TimelineEntry> timeline = new java.util.ArrayList<>();
+        try {
+            for (var a : plugin.getAuditStore().recent(35))
+                timeline.add(new dev.zennbu.nexuscontrol.data.TimelineEntry(a.actor(), a.action(), a.detail(), a.timestamp(), "AUDIT"));
+            for (var s : plugin.getSessionStore().queryRecent(35))
+                timeline.add(new dev.zennbu.nexuscontrol.data.TimelineEntry(s.playerName(), s.event(), "Player session event", s.timestamp(), "SESSION"));
+        } catch (SQLException ex) { p.sendMessage(ChatColor.RED + "Timeline data could not be loaded."); }
+        timeline.sort(java.util.Comparator.comparingLong(dev.zennbu.nexuscontrol.data.TimelineEntry::timestamp).reversed());
+        int slot = 0;
+        for (var entry : timeline.stream().limit(45).toList()) {
+            String time = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(entry.timestamp()));
+            MenuFactory.item(inv, slot++, entry.source().equals("AUDIT") ? Material.WRITABLE_BOOK : Material.PLAYER_HEAD,
+                    entry.event() + " - " + entry.actor(), time, entry.detail(), entry.source());
+        }
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+    }
+    private void openNotifications(Player p) {
+        Inventory inv = MenuFactory.menu("Notifications Center");
+        int slot = 0;
+        try {
+            for (var entry : plugin.getAuditStore().recent(35)) {
+                String time = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(entry.timestamp()));
+                Material icon = entry.action().contains("FAILED") ? Material.REDSTONE_BLOCK : Material.BELL;
+                MenuFactory.item(inv, slot++, icon, entry.action() + " - " + entry.actor(), time, entry.detail());
+            }
+        } catch (SQLException ex) { p.sendMessage(ChatColor.RED + "Notifications could not be loaded."); }
+        if (slot == 0) MenuFactory.item(inv, 22, Material.BELL, "No management events yet");
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+    }
+    private void openStaffAnalytics(Player p) {
+        Inventory inv = MenuFactory.menu("Staff Analytics");
+        long since = System.currentTimeMillis() - 24L * 60L * 60L * 1000L;
+        int slot = 0;
+        try {
+            for (var staff : plugin.getAuditStore().staffSummarySince(since)) {
+                String last = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(staff.lastAction()));
+                MenuFactory.item(inv, slot++, Material.IRON_HELMET, staff.actor(), "Management actions (24h): " + staff.actions(), "Last action: " + last);
+            }
+        } catch (SQLException ex) { p.sendMessage(ChatColor.RED + "Staff analytics could not be loaded."); }
+        if (slot == 0) MenuFactory.item(inv, 22, Material.BOOK, "No staff actions in last 24h");
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+    }
+    private void openSearch(Player p) {
+        Inventory inv = MenuFactory.menu("Smart Search");
+        MenuFactory.item(inv, 13, Material.COMPASS, "Search across NexusControl", "Use /ncsearch <keyword>", "Find online players, worlds, audit events", "And plugin config folder names");
+        MenuFactory.item(inv, 31, Material.PAPER, "Examples", "/ncsearch Steve", "/ncsearch world", "/ncsearch economy");
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+    }
+    private void openConfigKeys(Player p, String folder) {
+        Inventory inv = MenuFactory.menu("Config Keys - " + folder);
+        try {
+            var keys = plugin.getSafeConfigManager().editableKeys(folder);
+            int slot = 0;
+            for (String key : keys) {
+                if (slot >= 45) break;
+                String preview = plugin.getSafeConfigManager().previewValue(folder, key);
+                MenuFactory.item(inv, slot++, Material.PAPER, key, "Current: " + preview, "Click to edit this value in chat");
+            }
+            if (keys.isEmpty()) MenuFactory.item(inv, 22, Material.BARRIER, "No scalar config keys found");
+        } catch (java.io.IOException | IllegalArgumentException ex) {
+            p.sendMessage(ChatColor.RED + "Could not read config: " + ex.getMessage());
+        }
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+    }
     private void openBackups(Player p) {
         Inventory inv = MenuFactory.menu("Backup Center");
         MenuFactory.item(inv, 13, Material.ENDER_CHEST, "Create ZIP backup", "Copies plugins/ to NexusControl/backups/", "Runs asynchronously", "Safety cap: 1.5 GB / 20,000 files");
         MenuFactory.item(inv, 22, Material.BOOK, "Backup location", "plugins/NexusControl/backups/");
+        try {
+            int slot = 27;
+            for (String archive : plugin.getBackupManager().listArchives()) {
+                if (slot >= 45) break;
+                MenuFactory.item(inv, slot++, Material.PAPER, archive, "Restore staging command:", "/ncbackup stage " + archive);
+            }
+            if (slot == 27) MenuFactory.item(inv, 31, Material.BARRIER, "No backups created yet");
+        } catch (java.io.IOException ex) { p.sendMessage(ChatColor.RED + "Could not list backups."); }
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openAutomation(Player p) {
@@ -336,7 +437,15 @@ public final class MenuListener implements Listener {
     }
     private void openFiles(Player p) {
         Inventory inv = MenuFactory.menu("File Manager");
-        MenuFactory.item(inv, 13, Material.WRITABLE_BOOK, "Restricted YAML Config Manager", "Only plugins/<name>/config.yml", "Secret keys blocked and redacted", "Automatic backup before every edit", "Use /ncfile help for commands");
+        try {
+            int slot = 0;
+            for (String folder : plugin.getSafeConfigManager().listConfigs()) {
+                if (slot >= 45) break;
+                MenuFactory.item(inv, slot++, Material.WRITABLE_BOOK, folder, "plugins/" + folder + "/config.yml", "Click to browse YAML keys");
+            }
+            if (slot == 0) MenuFactory.item(inv, 22, Material.BARRIER, "No approved config.yml files found");
+        } catch (java.io.IOException ex) { p.sendMessage(ChatColor.RED + "Could not list config files."); }
+        MenuFactory.item(inv, 46, Material.BOOK, "Command fallback", "/ncfile list | view | set");
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openAudit(Player p) {
@@ -368,6 +477,13 @@ public final class MenuListener implements Listener {
         MenuFactory.item(inv, 13, Material.CLOCK, "Heap maximum", Runtime.getRuntime().maxMemory() / 1048576 + " MB");
         MenuFactory.item(inv, 15, Material.PLAYER_HEAD, "Online players", String.valueOf(Bukkit.getOnlinePlayers().size()));
         MenuFactory.item(inv, 22, Material.GRASS_BLOCK, "Loaded worlds", String.valueOf(Bukkit.getWorlds().size()));
+        int chunks = Bukkit.getWorlds().stream().mapToInt(w -> w.getLoadedChunks().length).sum();
+        int entities = Bukkit.getWorlds().stream().mapToInt(w -> w.getEntities().size()).sum();
+        int processors = Runtime.getRuntime().availableProcessors();
+        MenuFactory.item(inv, 29, Material.MAP, "Loaded chunks", String.valueOf(chunks));
+        MenuFactory.item(inv, 31, Material.ZOMBIE_HEAD, "Loaded entities", String.valueOf(entities));
+        MenuFactory.item(inv, 33, Material.REDSTONE, "Available CPU cores", String.valueOf(processors));
+        MenuFactory.item(inv, 40, Material.BOOK, "Diagnostics scope", "JVM + Paper world metrics only", "Not host-wide CPU/RAM");
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void record(Player actor, String action, String detail) {

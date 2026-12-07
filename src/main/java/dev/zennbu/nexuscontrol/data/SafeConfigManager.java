@@ -63,6 +63,27 @@ public final class SafeConfigManager {
         yaml.save(file);
     }
 
+
+    public List<String> editableKeys(String pluginName) throws IOException {
+        File file = resolve(pluginName);
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        List<String> keys = new ArrayList<>();
+        for (String key : yaml.getKeys(true)) {
+            if (!yaml.isConfigurationSection(key)) keys.add(key);
+        }
+        keys.sort(String.CASE_INSENSITIVE_ORDER);
+        return List.copyOf(keys);
+    }
+
+    public String previewValue(String pluginName, String key) throws IOException {
+        File file = resolve(pluginName);
+        String lower = key.toLowerCase(Locale.ROOT);
+        if (lower.matches(".*(password|passwd|token|secret|api[-_.]?key|private[-_.]?key).*")) return "[REDACTED]";
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
+        String value = String.valueOf(yaml.get(key));
+        return value.length() > 90 ? value.substring(0, 87) + "..." : value;
+    }
+
     private Object parseScalar(String value) {
         if (value.equalsIgnoreCase("true")) return Boolean.TRUE;
         if (value.equalsIgnoreCase("false")) return Boolean.FALSE;

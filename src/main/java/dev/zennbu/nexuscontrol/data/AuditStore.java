@@ -46,6 +46,22 @@ public final class AuditStore implements AutoCloseable {
         return List.copyOf(entries);
     }
 
+
+    public synchronized List<StaffSummary> staffSummarySince(long since) throws SQLException {
+        List<StaffSummary> result = new ArrayList<>();
+        try (PreparedStatement p = connection.prepareStatement(
+                "SELECT actor_name, COUNT(*) AS total, MAX(created_at) AS last_action FROM audit_events WHERE created_at >= ? GROUP BY actor_name ORDER BY total DESC LIMIT 30")) {
+            p.setLong(1, since);
+            try (ResultSet rs = p.executeQuery()) {
+                while (rs.next()) result.add(new StaffSummary(rs.getString("actor_name"),
+                        rs.getInt("total"), rs.getLong("last_action")));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    public record StaffSummary(String actor, int actions, long lastAction) { }
+
     public record AuditEntry(String actor, String action, String detail, long timestamp) { }
 
     @Override public synchronized void close() {

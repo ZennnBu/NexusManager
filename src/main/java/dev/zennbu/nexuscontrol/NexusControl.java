@@ -7,6 +7,7 @@ import dev.zennbu.nexuscontrol.data.SafeConfigManager;
 import dev.zennbu.nexuscontrol.data.BackupManager;
 import dev.zennbu.nexuscontrol.data.AutomationManager;
 import dev.zennbu.nexuscontrol.listener.MaintenanceListener;
+import dev.zennbu.nexuscontrol.listener.ChatInputListener;
 import java.io.IOException;
 import dev.zennbu.nexuscontrol.gui.DashboardHolder;
 import dev.zennbu.nexuscontrol.listener.MenuListener;
@@ -28,6 +29,7 @@ public final class NexusControl extends JavaPlugin {
     private SafeConfigManager safeConfigManager;
     private BackupManager backupManager;
     private AutomationManager automationManager;
+    private ChatInputListener chatInputListener;
     private final ActivityLog activityLog = new ActivityLog();
     private long enabledAt;
 
@@ -56,6 +58,8 @@ public final class NexusControl extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(new MaintenanceListener(this), this);
         automationManager.start();
         Bukkit.getPluginManager().registerEvents(new PlayerActivityListener(this), this);
+        chatInputListener = new ChatInputListener(this);
+        Bukkit.getPluginManager().registerEvents(chatInputListener, this);
         Bukkit.getPluginManager().registerEvents(new MenuListener(this), this);
         getLogger().info("NexusControl enabled. Session history is persistent; player activity is memory-only.");
     }
@@ -70,11 +74,41 @@ public final class NexusControl extends JavaPlugin {
         if (command.getName().equalsIgnoreCase("ncfile")) return handleFileCommand(sender, args);
         if (command.getName().equalsIgnoreCase("ncbackup")) {
             if (!sender.hasPermission("nexuscontrol.backup")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
-            if (args.length != 1 || !args[0].equalsIgnoreCase("create")) { sender.sendMessage(ChatColor.YELLOW + "Usage: /ncbackup create"); return true; }
+            if (args.length == 2 && args[0].equalsIgnoreCase("stage")) {
+                backupManager.stageRestore(args[1], sender);
+                return true;
+            }
+            if (args.length != 1 || !args[0].equalsIgnoreCase("create")) {
+                sender.sendMessage(ChatColor.YELLOW + "Usage: /ncbackup create OR /ncbackup stage <backup-file.zip>"); return true;
+            }
             backupManager.create(sender);
             sender.sendMessage(ChatColor.YELLOW + "Backup started asynchronously.");
             try { auditStore.record(sender instanceof Player p ? p.getUniqueId() : null, sender.getName(), "BACKUP_STARTED", "plugins directory snapshot"); }
             catch (SQLException ex) { getLogger().warning("Backup audit failed: " + ex.getMessage()); }
+            return true;
+        }
+        if (command.getName().equalsIgnoreCase("ncsearch")) {
+            if (!sender.hasPermission("nexuscontrol.search")) { sender.sendMessage(ChatColor.RED + "No permission."); return true; }
+            if (args.length == 0) { sender.sendMessage(ChatColor.YELLOW + "Usage: /ncsearch <keyword>"); return true; }
+            String query = String.join(" ", args).toLowerCase(java.util.Locale.ROOT);
+            int found = 0;
+            sender.sendMessage(ChatColor.GOLD + "NexusControl search: " + query);
+            for (Player online : Bukkit.getOnlinePlayers()) if (online.getName().toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                sender.sendMessage(ChatColor.AQUA + "Player: " + online.getName() + ChatColor.GRAY + " — " + online.getWorld().getName()); found++;
+            }
+            for (var world : Bukkit.getWorlds()) if (world.getName().toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                sender.sendMessage(ChatColor.GREEN + "World: " + world.getName()); found++;
+            }
+            try {
+                for (var entry : auditStore.recent(100)) if ((entry.actor() + " " + entry.action() + " " + entry.detail()).toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                    sender.sendMessage(ChatColor.YELLOW + "Audit: " + entry.action() + " by " + entry.actor() + " — " + entry.detail());
+                    if (++found >= 20) break;
+                }
+                for (String folder : safeConfigManager.listConfigs()) if (folder.toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                    sender.sendMessage(ChatColor.LIGHT_PURPLE + "Plugin config: " + folder); found++;
+                }
+            } catch (Exception ex) { getLogger().warning("Search failed: " + ex.getMessage()); }
+            if (found == 0) sender.sendMessage(ChatColor.GRAY + "No matches found.");
             return true;
         }
         if (command.getName().equalsIgnoreCase("ncauto")) {
@@ -175,6 +209,7 @@ public final class NexusControl extends JavaPlugin {
     public SafeConfigManager getSafeConfigManager() { return safeConfigManager; }
     public BackupManager getBackupManager() { return backupManager; }
     public AutomationManager getAutomationManager() { return automationManager; }
+    public ChatInputListener getChatInputListener() { return chatInputListener; }
     public boolean isMaintenanceEnabled() { return getConfig().getBoolean("maintenance.enabled", false); }
     public void setMaintenanceEnabled(boolean enabled) { getConfig().set("maintenance.enabled", enabled); saveConfig(); }
 

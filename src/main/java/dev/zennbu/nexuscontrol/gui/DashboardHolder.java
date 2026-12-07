@@ -29,6 +29,10 @@ public final class DashboardHolder implements InventoryHolder {
         set(inventory, 22, Material.ENDER_CHEST, "Backup Center", "Create local plugins-directory ZIP backup");
         set(inventory, 24, Material.REPEATER, "Automation Center", "Safe scheduled server tasks");
         set(inventory, 26, Material.REDSTONE_BLOCK, "Maintenance Lock", "Block new non-staff logins");
+        set(inventory, 36, Material.CLOCK, "Server Timeline", "Recent staff actions and player joins/leaves");
+        set(inventory, 38, Material.BELL, "Notifications Center", "Recent management events and alerts");
+        set(inventory, 42, Material.IRON_HELMET, "Staff Analytics", "Staff actions in the last 24 hours");
+        set(inventory, 44, Material.COMPASS, "Smart Search", "Search players, worlds, audit and plugin configs");
     }
 
     private static void set(Inventory inventory, int slot, Material material, String name, String lore) {
