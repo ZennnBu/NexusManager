@@ -8,6 +8,7 @@ import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.World;
+import net.milkbowl.vault.economy.Economy;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -105,6 +106,29 @@ public final class MenuListener implements Listener {
             }
             return;
         }
+        if (title.startsWith("Economy: ")) {
+            UUID targetId = selectedPlayers.get(actor.getUniqueId());
+            Player target = targetId == null ? null : Bukkit.getPlayer(targetId);
+            Economy economy = getEconomy();
+            if (target == null || economy == null) {
+                actor.sendMessage(ChatColor.RED + "Player or Vault economy provider is unavailable.");
+                openEconomy(actor);
+                return;
+            }
+            if (slot == 11 || slot == 15) {
+                double amount = 100.0;
+                var response = slot == 11 ? economy.withdrawPlayer(target, amount) : economy.depositPlayer(target, amount);
+                if (response.transactionSuccess()) {
+                    String action = slot == 11 ? "ECONOMY_WITHDRAW" : "ECONOMY_DEPOSIT";
+                    record(actor, action, target.getName() + " amount=" + economy.format(amount));
+                    actor.sendMessage(ChatColor.GREEN + (slot == 11 ? "Withdrew " : "Deposited ") + economy.format(amount) + (slot == 11 ? " from " : " to ") + target.getName() + ".");
+                } else {
+                    actor.sendMessage(ChatColor.RED + "Transaction failed: " + response.errorMessage);
+                }
+                openEconomyPlayer(actor, target);
+            }
+            return;
+        }
         if (title.startsWith("Player: ")) {
             UUID targetId = selectedPlayers.get(actor.getUniqueId());
             Player target = targetId == null ? null : Bukkit.getPlayer(targetId);
@@ -137,7 +161,7 @@ public final class MenuListener implements Listener {
         return t.equals("NexusControl") || t.equals("World Manager") || t.equals("Server Manager") || t.equals("Player Manager")
                 || t.equals("Economy Manager") || t.equals("Utility Manager") || t.equals("Console Viewer")
                 || t.equals("File Manager") || t.equals("Security & Audit") || t.equals("Performance Monitor")
-                || t.equals("Player Sessions") || t.equals("Current Activity") || t.startsWith("Player: ");
+                || t.equals("Player Sessions") || t.equals("Current Activity") || t.startsWith("Player: ") || t.startsWith("Economy: ");
     }
 
     private World worldAtSlot(int slot) {
@@ -200,10 +224,34 @@ public final class MenuListener implements Listener {
         } catch (SQLException ex) { p.sendMessage(ChatColor.RED + "Could not read session history."); }
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
+    private Economy getEconomy() {
+        var registration = Bukkit.getServicesManager().getRegistration(Economy.class);
+        return registration == null ? null : registration.getProvider();
+    }
     private void openEconomy(Player p) {
         Inventory inv = MenuFactory.menu("Economy Manager");
-        MenuFactory.item(inv, 22, Material.GOLD_INGOT, "Vault integration", Bukkit.getPluginManager().getPlugin("Vault") == null ? "Vault not installed" : "Vault detected; provider actions not configured");
+        Economy economy = getEconomy();
+        if (economy == null) {
+            MenuFactory.item(inv, 22, Material.BARRIER, "Vault economy unavailable", "Install Vault and an economy provider");
+        } else {
+            int slot = 10;
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                if (slot >= 45) break;
+                MenuFactory.item(inv, slot++, Material.PLAYER_HEAD, online.getName(),
+                        "Balance: " + economy.format(economy.getBalance(online)), "Click to manage balance");
+            }
+        }
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
+    }
+    private void openEconomyPlayer(Player actor, Player target) {
+        Economy economy = getEconomy();
+        if (economy == null) { openEconomy(actor); return; }
+        selectedPlayers.put(actor.getUniqueId(), target.getUniqueId());
+        Inventory inv = MenuFactory.menu("Economy: " + target.getName());
+        MenuFactory.item(inv, 13, Material.GOLD_INGOT, "Current balance", economy.format(economy.getBalance(target)));
+        MenuFactory.item(inv, 11, Material.REDSTONE, "Withdraw 100", "Remove 100 from player balance");
+        MenuFactory.item(inv, 15, Material.EMERALD, "Deposit 100", "Add 100 to player balance");
+        MenuFactory.item(inv, 49, Material.ARROW, "Back"); actor.openInventory(inv);
     }
     private void openUtilities(Player p) {
         Inventory inv = MenuFactory.menu("Utility Manager");
