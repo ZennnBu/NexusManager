@@ -4,6 +4,7 @@ main: dev.zennbu.nexuscontrol.NexusControl
 api-version: '1.21.11'
 author: Zennbu
 description: Premium all-in-one server management suite.
+softdepend: [Vault]
 commands:
   ncconsole:
     description: Execute a server console command through NexusControl.
