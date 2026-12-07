@@ -9,6 +9,9 @@ commands:
   ncconsole:
     description: Execute a server console command through NexusControl.
     permission: nexuscontrol.console
+  ncfile:
+    description: List, view and safely edit approved plugin YAML configs.
+    permission: nexuscontrol.files
   nexuscontrol:
     description: Open the NexusControl management dashboard.
     aliases: [nexus, nc]
