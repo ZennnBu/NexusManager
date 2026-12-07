@@ -14,12 +14,14 @@ java {
 
 repositories {
     mavenCentral()
+    maven { url = 'https://jitpack.io' }
     maven { url = 'https://repo.papermc.io/repository/maven-public/' }
 }
 
 dependencies {
     compileOnly 'io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT'
     implementation 'org.xerial:sqlite-jdbc:3.50.3.0'
+    compileOnly 'com.github.MilkBowl:VaultAPI:1.7.1'
 }
 
 processResources {
