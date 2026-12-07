@@ -153,6 +153,13 @@ public final class MenuListener implements Listener {
             actor.sendMessage(ChatColor.GREEN + "Utility action applied to all worlds.");
             return;
         }
+        if (title.equals("File Manager") && slot == 13) {
+            try {
+                var names = plugin.getSafeConfigManager().listConfigs();
+                actor.sendMessage(ChatColor.GOLD + "Approved config files: " + String.join(", ", names));
+                actor.sendMessage(ChatColor.YELLOW + "Use /ncfile view <plugin> or /ncfile set <plugin> <path> <value>.");
+            } catch (java.io.IOException ex) { actor.sendMessage(ChatColor.RED + "Could not list config files."); }
+        }
         if (title.equals("Performance Monitor") && slot == 13) openPerformance(actor);
         if (title.equals("Security & Audit") && slot == 46) openActivity(actor);
     }
@@ -267,7 +274,7 @@ public final class MenuListener implements Listener {
     }
     private void openFiles(Player p) {
         Inventory inv = MenuFactory.menu("File Manager");
-        MenuFactory.item(inv, 13, Material.BARRIER, "File editor unavailable", "A safe editor needs a host-specific file policy", "No unrestricted filesystem access is exposed");
+        MenuFactory.item(inv, 13, Material.WRITABLE_BOOK, "Restricted YAML Config Manager", "Only plugins/<name>/config.yml", "Secret keys blocked and redacted", "Automatic backup before every edit", "Use /ncfile help for commands");
         MenuFactory.item(inv, 49, Material.ARROW, "Back"); p.openInventory(inv);
     }
     private void openAudit(Player p) {
