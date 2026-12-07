@@ -57,10 +57,20 @@ public final class SafeConfigManager {
         }
         File file = resolve(pluginName);
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
-        yaml.set(key, value);
+        yaml.set(key, parseScalar(value));
         Path backup = file.toPath().resolveSibling("config.yml.nexuscontrol.bak");
         Files.copy(file.toPath(), backup, StandardCopyOption.REPLACE_EXISTING);
         yaml.save(file);
+    }
+
+    private Object parseScalar(String value) {
+        if (value.equalsIgnoreCase("true")) return Boolean.TRUE;
+        if (value.equalsIgnoreCase("false")) return Boolean.FALSE;
+        if (value.equalsIgnoreCase("null") || value.equals("~")) return null;
+        if (value.matches("-?[0-9]+(\\.[0-9]+)?")) {
+            try { return Double.parseDouble(value); } catch (NumberFormatException ignored) { }
+        }
+        return value;
     }
 
     private File resolve(String pluginName) throws IOException {
