@@ -22,7 +22,7 @@ public final class SafeConfigManager {
         List<String> names = new ArrayList<>();
         if (!Files.isDirectory(pluginsRoot)) return names;
         try (var dirs = Files.list(pluginsRoot)) {
-            dirs.filter(Files::isDirectory).forEach(dir -> {
+            dirs.filter(Files::isDirectory).filter(dir -> !Files.isSymbolicLink(dir)).forEach(dir -> {
                 Path config = dir.resolve("config.yml");
                 if (Files.isRegularFile(config) && !Files.isSymbolicLink(config)) names.add(dir.getFileName().toString());
             });
